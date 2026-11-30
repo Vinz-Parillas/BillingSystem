@@ -1,5 +1,7 @@
 using MySql.Data.MySqlClient;
 using BillingSystem.Database;
+using BillingSystem.Utils;
+
 namespace BillingSystem
 {
     public partial class LoginForm : Form
@@ -11,8 +13,6 @@ namespace BillingSystem
 
         private void LoginForm_Load(object sender, EventArgs e)
         {
-            // Test the database connection when the form opens.
-            // This gives a clear warning if MySQL is not running.
             if (!DatabaseConnection.TestConnection())
             {
                 MessageBox.Show(
@@ -29,29 +29,13 @@ namespace BillingSystem
             txtUsername.Focus();
         }
 
-        private void label1_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void lblPassword_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void txtUsername_TextChanged(object sender, EventArgs e)
-        {
-
-        }
-
-        private void lblUsernsme_Click(object sender, EventArgs e)
-        {
-
-        }
+        private void label1_Click(object sender, EventArgs e) { }
+        private void lblPassword_Click(object sender, EventArgs e) { }
+        private void txtUsername_TextChanged(object sender, EventArgs e) { }
+        private void lblUsernsme_Click(object sender, EventArgs e) { }
 
         private void btnLogin_Click_1(object sender, EventArgs e)
         {
-            // Step 1: Make sure both fields are filled
             if (string.IsNullOrWhiteSpace(txtUsername.Text))
             {
                 MessageBox.Show("Please enter your username.",
@@ -68,18 +52,16 @@ namespace BillingSystem
                 return;
             }
 
-            // Step 2: Query the Users table to check credentials
             try
             {
                 using (var conn = DatabaseConnection.GetConnection())
                 {
                     conn.Open();
 
-                    // Parameterized query – safe from SQL injection
                     string sql = @"SELECT UserID, FullName, Role
-                           FROM   Users
-                           WHERE  Username = @Username
-                             AND  Password = @Password;";
+                                   FROM   Users
+                                   WHERE  Username = @Username
+                                     AND  Password = @Password;";
 
                     using (var cmd = new MySqlCommand(sql, conn))
                     {
@@ -90,14 +72,20 @@ namespace BillingSystem
                         {
                             if (reader.Read())
                             {
-                                // Credentials matched – open the Customer List form
+                                AppSession.CurrentUserID = reader.GetInt32("UserID");
+                                AppSession.CurrentUsername = txtUsername.Text.Trim();
+                                AppSession.CurrentFullName = reader.GetString("FullName");
+                                AppSession.CurrentRole = reader.GetString("Role");
+
+                                AuditLogger.Log("LOGIN",
+                                    $"{AppSession.CurrentFullName} ({AppSession.CurrentRole}) logged in.");
+
                                 CustomerList listForm = new CustomerList();
                                 listForm.Show();
                                 this.Hide();
                             }
                             else
                             {
-                                // No match found – wrong credentials
                                 MessageBox.Show(
                                     "Invalid username or password.\nPlease try again.",
                                     "Login Failed",
@@ -112,7 +100,6 @@ namespace BillingSystem
             }
             catch (Exception ex)
             {
-                // Show an error if the database cannot be reached
                 MessageBox.Show(
                     "Database error:\n" + ex.Message,
                     "Connection Error",

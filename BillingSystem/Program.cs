@@ -13,7 +13,7 @@ namespace BillingSystem
             PdfSharpLicense.SetAgplLicense();
 
             ApplicationConfiguration.Initialize();
-            Application.Run(new LoginForm());
+            Application.Run(new SplashScreen());
         }
     }
 }

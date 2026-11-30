@@ -9,27 +9,29 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using MySql.Data.MySqlClient;
 using BillingSystem.Database;
+using BillingSystem.Utils;
 using ClosedXML.Excel;
 using System.IO;
 using PdfSharp.Pdf;
 using PdfSharp.Drawing;
 
-
-
 namespace BillingSystem
 {
     public partial class CustomerList : Form
     {
-        // Stores the CustomerID of the currently selected row.
-        // 0 means no customer is currently selected.
         private int _selectedCustomerId = 0;
+        private bool _canEdit = true;
+
+        public CustomerList()
+        {
+            InitializeComponent();
+            ConfigureDataGridView();
+        }
 
         private void dgvCustomers_SelectionChanged(object sender, EventArgs e)
         {
-            // If no row is selected (e.g., grid is empty), do nothing
             if (dgvCustomers.CurrentRow == null) return;
 
-            // Read the CustomerID value from the selected row
             var idCell = dgvCustomers.CurrentRow.Cells["CustomerID"].Value;
 
             if (idCell != null && int.TryParse(idCell.ToString(), out int id))
@@ -37,13 +39,15 @@ namespace BillingSystem
                 _selectedCustomerId = id;
             }
         }
+
         private void dgvCustomers_CellDoubleClick(object sender, DataGridViewCellEventArgs e)
         {
-            // e.RowIndex is -1 when the header row is double-clicked — ignore it
+            if (!_canEdit) return;
             if (e.RowIndex < 0) return;
 
             OpenEditForm();
         }
+
         private void OpenEditForm()
         {
             if (_selectedCustomerId == 0)
@@ -53,31 +57,20 @@ namespace BillingSystem
                 return;
             }
 
-            // Open AddCustomerForm in EDIT mode, passing the selected CustomerID
             AddCustomerForm editForm = new AddCustomerForm(_selectedCustomerId);
-
-            // Refresh the grid automatically once the edit form closes
             editForm.FormClosed += (s, args) => LoadCustomers();
-
             editForm.ShowDialog(this);
         }
-        public CustomerList()
-        {
-            InitializeComponent();
-            ConfigureDataGridView();
-        }
 
-        private void dgvCustomers_CellContentClick(object sender, DataGridViewCellEventArgs e)
-        {
-
-        }
+        private void dgvCustomers_CellContentClick(object sender, EventArgs e) { }
 
         private void btnAdd_Click(object sender, EventArgs e)
         {
             AddCustomerForm addCustomerForm = new AddCustomerForm();
+            addCustomerForm.FormClosed += (s, args) => LoadCustomers();
             addCustomerForm.ShowDialog();
-            // LoadCustomers();   // enable this line in Step 4.4
         }
+
         private void LoadCustomers()
         {
             try
@@ -86,26 +79,23 @@ namespace BillingSystem
                 {
                     conn.Open();
 
-                    // SELECT all customers, most recently added first
                     string sql = @"SELECT CustomerID AS CustomerID,
-                      FullName AS FullName,
-                      Address AS Address,
-                      ContactNumber AS ContactNumber,
-                      Email AS Email,
-                      Balance AS Balance,
-                      Status AS Status
-                        FROM   Customers
-                        ORDER  BY FullName ASC;";
+                                          FullName AS FullName,
+                                          Address AS Address,
+                                          ContactNumber AS ContactNumber,
+                                          Email AS Email,
+                                          Balance AS Balance,
+                                          Status AS Status
+                                   FROM   Customers
+                                   ORDER  BY FullName ASC;";
 
                     using (var adapter = new MySqlDataAdapter(sql, conn))
                     {
                         DataTable dt = new DataTable();
                         adapter.Fill(dt);
 
-                        // Bind the DataTable to the grid
                         dgvCustomers.DataSource = dt;
 
-                        // Safely update headers only if the column exists
                         if (dgvCustomers.Columns["CustomerID"] != null)
                             dgvCustomers.Columns["CustomerID"].HeaderText = "ID";
 
@@ -131,13 +121,14 @@ namespace BillingSystem
 
         private void CustomerList_Load(object sender, EventArgs e)
         {
+            ApplyTheme();
             LoadCustomers();
+            ApplyPermissions();
+            InitStatusStrip();
         }
 
-        private void txtSearch_TextChanged(object sender, EventArgs e)
-        {
+        private void txtSearch_TextChanged(object sender, EventArgs e) { }
 
-        }
         private void SearchCustomers(string keyword)
         {
             try
@@ -146,23 +137,21 @@ namespace BillingSystem
                 {
                     conn.Open();
 
-                    // Parameterized SELECT with WHERE ... LIKE
                     string sql = @"SELECT CustomerID,
-                                  FullName,
-                                  Address,
-                                  ContactNumber,
-                                  Email,
-                                  Balance,
-                                  Status
-                           FROM   Customers
-                           WHERE  FullName      LIKE @keyword
-                              OR  Address       LIKE @keyword
-                              OR  ContactNumber LIKE @keyword
-                           ORDER  BY FullName ASC;";
+                                          FullName,
+                                          Address,
+                                          ContactNumber,
+                                          Email,
+                                          Balance,
+                                          Status
+                                   FROM   Customers
+                                   WHERE  FullName      LIKE @keyword
+                                      OR  Address       LIKE @keyword
+                                      OR  ContactNumber LIKE @keyword
+                                   ORDER  BY FullName ASC;";
 
                     using (var cmd = new MySqlCommand(sql, conn))
                     {
-                        // %keyword% matches the search text anywhere in the column
                         cmd.Parameters.AddWithValue("@keyword", $"%{keyword}%");
 
                         using (var adapter = new MySqlDataAdapter(cmd))
@@ -189,7 +178,6 @@ namespace BillingSystem
 
             if (string.IsNullOrEmpty(keyword))
             {
-                // Empty search box → show all customers again
                 LoadCustomers();
             }
             else
@@ -197,6 +185,7 @@ namespace BillingSystem
                 SearchCustomers(keyword);
             }
         }
+
         private void txtSearch_KeyPress(object sender, KeyPressEventArgs e)
         {
             if (e.KeyChar == (char)Keys.Enter)
@@ -204,6 +193,7 @@ namespace BillingSystem
                 btnSearch_Click(sender, e);
             }
         }
+
         private void ConfigureDataGridView()
         {
             dgvCustomers.AutoGenerateColumns = false;
@@ -213,6 +203,10 @@ namespace BillingSystem
             dgvCustomers.Columns["ContactNumber"].DataPropertyName = "ContactNumber";
             dgvCustomers.Columns["Email"].DataPropertyName = "Email";
             dgvCustomers.Columns["Balance"].DataPropertyName = "Balance";
+            if (dgvCustomers.Columns["Status"] != null)
+            {
+                dgvCustomers.Columns["Status"].DataPropertyName = "Status";
+            }
         }
 
         private void DeleteCustomer(int customerId)
@@ -223,7 +217,6 @@ namespace BillingSystem
                 {
                     conn.Open();
 
-                    // Parameterized DELETE — removes exactly one row
                     string sql = "DELETE FROM Customers WHERE CustomerID = @CustomerID;";
 
                     using (var cmd = new MySqlCommand(sql, conn))
@@ -234,11 +227,14 @@ namespace BillingSystem
 
                         if (rowsAffected > 0)
                         {
+                            AuditLogger.Log("DELETE_CUSTOMER",
+                                $"Customer ID {customerId} deleted by {AppSession.CurrentUsername}.");
+
                             MessageBox.Show("Customer deleted successfully.",
                                 "Deleted", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
-                            LoadCustomers();   // Refresh the grid
-                            _selectedCustomerId = 0;   // Clear selection tracker
+                            LoadCustomers();
+                            _selectedCustomerId = 0;
                         }
                         else
                         {
@@ -257,7 +253,6 @@ namespace BillingSystem
 
         private void btbDelete_Click(object sender, EventArgs e)
         {
-            // Step 1: Make sure a customer is selected
             if (_selectedCustomerId == 0)
             {
                 MessageBox.Show("Please select a customer to delete.",
@@ -265,7 +260,6 @@ namespace BillingSystem
                 return;
             }
 
-            // Step 2: Confirm before deleting — this cannot be undone
             DialogResult confirm = MessageBox.Show(
                 "Are you sure you want to delete this customer?\n" +
                 "All billing records for this customer will also be deleted.",
@@ -273,31 +267,34 @@ namespace BillingSystem
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning);
 
-            // Step 3: Only delete if the user clicked Yes
             if (confirm == DialogResult.Yes)
             {
                 DeleteCustomer(_selectedCustomerId);
             }
-            // If the user clicked No, do nothing — the record is preserved
         }
 
         private void btnLogout_Click(object sender, EventArgs e)
         {
+            AuditLogger.Log("LOGOUT",
+                $"{AppSession.CurrentFullName} ({AppSession.CurrentRole}) logged out.");
+            AppSession.Clear();
 
+            LoginForm loginForm = new LoginForm();
+            loginForm.Show();
+            this.Close();
         }
 
         private void btnAnalytics_Click(object sender, EventArgs e)
         {
-            // Open the Analytics Dashboard as a dialog so the
-            // Customer List stays open in the background
+            AuditLogger.Log("VIEW_ANALYTICS",
+                $"{AppSession.CurrentUsername} opened the Analytics Dashboard.");
+
             frmAnalytics analyticsForm = new frmAnalytics();
             analyticsForm.ShowDialog(this);
-
         }
 
         private void btnExportExcel_Click(object sender, EventArgs e)
         {
-            // Make sure there is something to export
             if (dgvCustomers.Rows.Count == 0)
             {
                 MessageBox.Show("There are no records to export.",
@@ -305,7 +302,6 @@ namespace BillingSystem
                 return;
             }
 
-            // Let the user choose where to save the file
             using (SaveFileDialog saveDialog = new SaveFileDialog())
             {
                 saveDialog.Filter = "Excel Workbook (*.xlsx)|*.xlsx";
@@ -319,14 +315,12 @@ namespace BillingSystem
                     {
                         var worksheet = workbook.Worksheets.Add("Customers");
 
-                        // Write column headers in row 1
                         for (int col = 0; col < dgvCustomers.Columns.Count; col++)
                         {
                             worksheet.Cell(1, col + 1).Value = dgvCustomers.Columns[col].HeaderText;
                             worksheet.Cell(1, col + 1).Style.Font.Bold = true;
                         }
 
-                        // Write each data row starting from row 2
                         for (int row = 0; row < dgvCustomers.Rows.Count; row++)
                         {
                             for (int col = 0; col < dgvCustomers.Columns.Count; col++)
@@ -336,11 +330,12 @@ namespace BillingSystem
                             }
                         }
 
-                        // Auto-adjust column widths to fit the content
                         worksheet.Columns().AdjustToContents();
-
                         workbook.SaveAs(saveDialog.FileName);
                     }
+
+                    AuditLogger.Log("EXPORT_EXCEL",
+                        $"{AppSession.CurrentUsername} exported customer list to Excel.");
 
                     MessageBox.Show("Customer list exported successfully to Excel.",
                         "Export Complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -355,7 +350,6 @@ namespace BillingSystem
 
         private void btnExportPdf_Click(object sender, EventArgs e)
         {
-            // Make sure there is something to export
             if (dgvCustomers.Rows.Count == 0)
             {
                 MessageBox.Show("There are no records to export.",
@@ -374,7 +368,6 @@ namespace BillingSystem
                 {
                     using (PdfDocument document = new PdfDocument())
                     {
-                        // Create a new page set to Landscape orientation
                         PdfPage page = document.AddPage();
                         page.Orientation = PdfSharp.PageOrientation.Landscape;
 
@@ -384,7 +377,6 @@ namespace BillingSystem
                             XFont headerFont = new XFont("Arial", 10, XFontStyleEx.Bold);
                             XFont cellFont = new XFont("Arial", 9, XFontStyleEx.Regular);
 
-                            // Title
                             gfx.DrawString("Customer List Report", titleFont, XBrushes.Black,
                                 new XRect(0, 20, page.Width.Point, 30), XStringFormats.TopCenter);
 
@@ -395,7 +387,6 @@ namespace BillingSystem
                             double rowHeight = 22;
                             double y = 60;
 
-                            // Draw column headers
                             double x = margin;
                             for (int col = 0; col < columnCount; col++)
                             {
@@ -408,13 +399,11 @@ namespace BillingSystem
                             y += rowHeight;
                             gfx.DrawLine(XPens.Black, margin, y, page.Width.Point - margin, y);
 
-                            // Draw each data row
                             foreach (DataGridViewRow row in dgvCustomers.Rows)
                             {
                                 x = margin;
                                 y += rowHeight;
 
-                                // Start a new page if we run out of vertical space
                                 if (y > page.Height.Point - margin)
                                 {
                                     page = document.AddPage();
@@ -435,9 +424,12 @@ namespace BillingSystem
                             }
                         }
 
-                        gfx.Dispose();   // finish drawing before saving
+                        gfx.Dispose();
                         document.Save(saveDialog.FileName);
                     }
+
+                    AuditLogger.Log("EXPORT_PDF",
+                        $"{AppSession.CurrentUsername} exported customer list to PDF.");
 
                     MessageBox.Show("Customer list exported successfully to PDF.",
                         "Export Complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -447,6 +439,143 @@ namespace BillingSystem
                     MessageBox.Show($"Error exporting to PDF:\n{ex.Message}",
                         "Export Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
+            }
+        }
+
+        private void btnAuditLog_Click(object sender, EventArgs e)
+        {
+            frmAuditLogs auditForm = new frmAuditLogs();
+            auditForm.ShowDialog(this);
+        }
+
+        private void btnManagePermissions_Click(object sender, EventArgs e)
+        {
+            frmManagePermissions permForm = new frmManagePermissions();
+            permForm.ShowDialog(this);
+        }
+
+        private void ApplyPermissions()
+        {
+            try
+            {
+                using (var conn = DatabaseConnection.GetConnection())
+                {
+                    conn.Open();
+                    string sql = @"SELECT PermissionName, IsAllowed
+                                   FROM   UserPermissions
+                                   WHERE  Role = @Role;";
+
+                    using (var cmd = new MySqlCommand(sql, conn))
+                    {
+                        cmd.Parameters.AddWithValue("@Role", AppSession.CurrentRole);
+                        using (var reader = cmd.ExecuteReader())
+                        {
+                            while (reader.Read())
+                            {
+                                string permName = reader.GetString("PermissionName");
+                                bool isAllowed = reader.GetBoolean("IsAllowed");
+
+                                switch (permName)
+                                {
+                                    case "AddCustomer":
+                                        btnAdd.Enabled = isAllowed;
+                                        break;
+                                    case "EditCustomer":
+                                        _canEdit = isAllowed;
+                                        break;
+                                    case "DeleteCustomer":
+                                        btbDelete.Enabled = isAllowed;
+                                        break;
+                                    case "Analytics":
+                                        btnAnalytics.Enabled = isAllowed;
+                                        break;
+                                    case "ExportExcel":
+                                        btnExportExcel.Enabled = isAllowed;
+                                        break;
+                                    case "ExportPdf":
+                                        btnExportPdf.Enabled = isAllowed;
+                                        break;
+                                    case "AuditLogs":
+                                        btnAuditLog.Enabled = isAllowed;
+                                        break;
+                                    case "ManagePermissions":
+                                        btnManagePermissions.Enabled = isAllowed;
+                                        break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Error loading permissions:\n{ex.Message}",
+                    "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void InitStatusStrip()
+        {
+            lblStatusUser.Text = $"User: {AppSession.CurrentFullName} | Role: {AppSession.CurrentRole}";
+            UpdateClock();
+        }
+
+        private void UpdateClock()
+        {
+            lblStatusTime.Text = DateTime.Now.ToString("dddd, MMMM dd yyyy  hh:mm:ss tt");
+        }
+
+        private void statusTimer_Tick(object sender, EventArgs e)
+        {
+            UpdateClock();
+        }
+
+        private void ApplyTheme()
+        {
+            this.BackColor = AppTheme.BackgroundColor;
+
+            btnAdd.BackColor = AppTheme.SuccessColor;
+            btnAdd.ForeColor = Color.White;
+
+            btbDelete.BackColor = AppTheme.DangerColor;
+            btbDelete.ForeColor = Color.White;
+
+            btnAnalytics.BackColor = AppTheme.PrimaryColor;
+            btnAnalytics.ForeColor = Color.White;
+
+            btnExportExcel.BackColor = AppTheme.SecondaryColor;
+            btnExportExcel.ForeColor = Color.White;
+
+            btnExportPdf.BackColor = AppTheme.SecondaryColor;
+            btnExportPdf.ForeColor = Color.White;
+
+            btnAuditLog.BackColor = AppTheme.SecondaryColor;
+            btnAuditLog.ForeColor = Color.White;
+
+            btnManagePermissions.BackColor = AppTheme.DangerColor;
+            btnManagePermissions.ForeColor = Color.White;
+
+            dgvCustomers.ColumnHeadersDefaultCellStyle.BackColor = AppTheme.PrimaryColor;
+            dgvCustomers.ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
+            dgvCustomers.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+
+            dgvCustomers.AlternatingRowsDefaultCellStyle.BackColor = AppTheme.GridRowAlt;
+        }
+
+        private void dgvCustomers_CellFormatting(object sender, DataGridViewCellFormattingEventArgs e)
+        {
+            if (e.RowIndex < 0) return;
+
+            var rowData = dgvCustomers.Rows[e.RowIndex].DataBoundItem as DataRowView;
+            string status = rowData?["Status"]?.ToString() ?? "";
+
+            if (status == "Inactive")
+            {
+                e.CellStyle.BackColor = AppTheme.InactiveRowColor;
+            }
+            else if (status == "Active" && dgvCustomers.Columns[e.ColumnIndex].DataPropertyName == "Status")
+            {
+                e.CellStyle.BackColor = AppTheme.ActiveRowColor;
             }
         }
     }

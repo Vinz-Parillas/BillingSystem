@@ -9,13 +9,26 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using MySql.Data.MySqlClient;
 using BillingSystem.Database;
-
-
+using BillingSystem.Utils;
 
 namespace BillingSystem
 {
     public partial class AddCustomerForm : Form
     {
+        private int _editCustomerId = 0;
+
+        public AddCustomerForm()
+        {
+            InitializeComponent();
+            _editCustomerId = 0;
+        }
+
+        public AddCustomerForm(int customerId)
+        {
+            InitializeComponent();
+            _editCustomerId = customerId;
+        }
+
         private void UpdateCustomer()
         {
             try
@@ -24,15 +37,13 @@ namespace BillingSystem
                 {
                     conn.Open();
 
-                    // Parameterized UPDATE — only the row matching
-                    // @CustomerID is changed
                     string sql = @"UPDATE Customers
-                           SET    FullName      = @FullName,
-                                  Address       = @Address,
-                                  ContactNumber = @ContactNumber,
-                                  Email         = @Email,
-                                  Balance       = @Balance
-                           WHERE  CustomerID    = @CustomerID;";
+                                   SET    FullName      = @FullName,
+                                          Address       = @Address,
+                                          ContactNumber = @ContactNumber,
+                                          Email         = @Email,
+                                          Balance       = @Balance
+                                   WHERE  CustomerID    = @CustomerID;";
 
                     using (var cmd = new MySqlCommand(sql, conn))
                     {
@@ -47,10 +58,12 @@ namespace BillingSystem
 
                         if (rowsAffected > 0)
                         {
+                            AuditLogger.Log("EDIT_CUSTOMER",
+                                $"Customer ID {_editCustomerId} updated by {AppSession.CurrentUsername}.");
+
                             MessageBox.Show("Customer updated successfully.",
                                 "Updated", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
-                            // Close the form — CustomerListForm will refresh on close
                             this.Close();
                         }
                         else
@@ -68,23 +81,6 @@ namespace BillingSystem
             }
         }
 
-        // 0 = Add mode (new customer)
-        // > 0 = Edit mode (holds the CustomerID being edited)
-        private int _editCustomerId = 0;
-
-        // Constructor for ADD mode (no parameters)
-        public AddCustomerForm()
-        {
-            InitializeComponent();
-            _editCustomerId = 0;
-        }
-
-        // Constructor for EDIT mode — receives the CustomerID to edit
-        public AddCustomerForm(int customerId)
-        {
-            InitializeComponent();
-            _editCustomerId = customerId;
-        }
         private void LoadCustomerData(int customerId)
         {
             try
@@ -94,8 +90,8 @@ namespace BillingSystem
                     conn.Open();
 
                     string sql = @"SELECT FullName, Address, ContactNumber, Email, Balance
-                           FROM   Customers
-                           WHERE  CustomerID = @CustomerID;";
+                                   FROM   Customers
+                                   WHERE  CustomerID = @CustomerID;";
 
                     using (var cmd = new MySqlCommand(sql, conn))
                     {
@@ -128,71 +124,45 @@ namespace BillingSystem
             }
         }
 
-        private void lblTitle_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void lblContact_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void txtContact_TextChanged(object sender, EventArgs e)
-        {
-
-        }
+        private void lblTitle_Click(object sender, EventArgs e) { }
+        private void lblContact_Click(object sender, EventArgs e) { }
+        private void txtContact_TextChanged(object sender, EventArgs e) { }
 
         private void AddCustomerForm_Load(object sender, EventArgs e)
         {
             if (_editCustomerId > 0)
             {
-                // EDIT MODE — change the title and load existing data
                 lblTitle.Text = "Edit Customer";
                 this.Text = "Billing System - Edit Customer";
                 LoadCustomerData(_editCustomerId);
             }
             else
             {
-                // ADD MODE — set default values
                 lblTitle.Text = "Add New Customer";
                 txtBalance.Text = "0.00";
             }
-
-
         }
 
         private void btnSave_Click(object sender, EventArgs e)
-        {    // Step 1: Validate input before touching the database
+        {
             if (!ValidateInputs()) return;
 
             if (_editCustomerId == 0)
             {
-                InsertCustomer();   // ADD mode — from Activity 3
+                InsertCustomer();
             }
             else
             {
-                UpdateCustomer();   // EDIT mode — new in Activity 4
+                UpdateCustomer();
             }
         }
 
-        private void btnClear_Click(object sender, EventArgs e)
-        {
+        private void btnClear_Click(object sender, EventArgs e) { }
+        private void btnBack_Click(object sender, EventArgs e) { }
+        private void txtFullName_TextChanged(object sender, EventArgs e) { }
 
-        }
-
-        private void btnBack_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void txtFullName_TextChanged(object sender, EventArgs e)
-        {
-
-        }
         private bool ValidateInputs()
         {
-            // Check Full Name
             if (string.IsNullOrWhiteSpace(txtFullName.Text))
             {
                 MessageBox.Show("Full Name is required.", "Validation",
@@ -201,7 +171,6 @@ namespace BillingSystem
                 return false;
             }
 
-            // Check Address
             if (string.IsNullOrWhiteSpace(txtAddress.Text))
             {
                 MessageBox.Show("Address is required.", "Validation",
@@ -210,7 +179,6 @@ namespace BillingSystem
                 return false;
             }
 
-            // Check Contact Number
             if (string.IsNullOrWhiteSpace(txtContact.Text))
             {
                 MessageBox.Show("Contact Number is required.", "Validation",
@@ -219,7 +187,6 @@ namespace BillingSystem
                 return false;
             }
 
-            // Check Email
             if (string.IsNullOrWhiteSpace(txtEmail.Text))
             {
                 MessageBox.Show("Email is required.", "Validation",
@@ -228,7 +195,6 @@ namespace BillingSystem
                 return false;
             }
 
-            // Check Balance is a valid number
             if (!decimal.TryParse(txtBalance.Text, out _))
             {
                 MessageBox.Show("Initial Balance must be a valid number (e.g. 0.00).",
@@ -239,6 +205,7 @@ namespace BillingSystem
 
             return true;
         }
+
         private void ClearFields()
         {
             txtFullName.Clear();
@@ -248,6 +215,7 @@ namespace BillingSystem
             txtBalance.Text = "0.00";
             txtFullName.Focus();
         }
+
         private void InsertCustomer()
         {
             try
@@ -257,9 +225,9 @@ namespace BillingSystem
                     conn.Open();
 
                     string query = @"INSERT INTO Customers 
-                             (FullName, Address, ContactNumber, Email, Balance, Status) 
-                             VALUES 
-                             (@FullName, @Address, @ContactNumber, @Email, @Balance, @Status)";
+                                     (FullName, Address, ContactNumber, Email, Balance, Status) 
+                                     VALUES 
+                                     (@FullName, @Address, @ContactNumber, @Email, @Balance, @Status)";
 
                     using (MySqlCommand cmd = new MySqlCommand(query, conn))
                     {
@@ -274,13 +242,15 @@ namespace BillingSystem
 
                         if (rowsAffected > 0)
                         {
+                            AuditLogger.Log("ADD_CUSTOMER",
+                                $"New customer '{txtFullName.Text.Trim()}' added by {AppSession.CurrentUsername}.");
+
                             MessageBox.Show(
                                 "Customer saved successfully.",
                                 "Saved",
                                 MessageBoxButtons.OK,
                                 MessageBoxIcon.Information);
 
-                            // Close the form so CustomerList can refresh
                             this.Close();
                         }
                     }
@@ -295,6 +265,5 @@ namespace BillingSystem
                     MessageBoxIcon.Error);
             }
         }
-
     }
 }
