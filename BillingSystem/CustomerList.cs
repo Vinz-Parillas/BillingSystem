@@ -95,6 +95,7 @@ namespace BillingSystem
                         adapter.Fill(dt);
 
                         dgvCustomers.DataSource = dt;
+                        dgvCustomers.ClearSelection();
 
                         if (dgvCustomers.Columns["CustomerID"] != null)
                             dgvCustomers.Columns["CustomerID"].HeaderText = "ID";
@@ -560,6 +561,9 @@ namespace BillingSystem
             dgvCustomers.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
 
             dgvCustomers.AlternatingRowsDefaultCellStyle.BackColor = AppTheme.GridRowAlt;
+
+            btnChangePassword.BackColor = AppTheme.SecondaryColor; btnChangePassword.ForeColor = Color.White;
+            btnViewBilling.BackColor = AppTheme.PrimaryColor; btnViewBilling.ForeColor = Color.White;
         }
 
         private void dgvCustomers_CellFormatting(object sender, DataGridViewCellFormattingEventArgs e)
@@ -577,6 +581,46 @@ namespace BillingSystem
             {
                 e.CellStyle.BackColor = AppTheme.ActiveRowColor;
             }
+        }
+
+        private void btnChangePassword_Click(object sender, EventArgs e)
+        {
+            using (var changePassForm = new frmChangePassword())
+            {
+                changePassForm.ShowDialog(this);
+            }
+        }
+
+        private void btnViewBilling_Click(object sender, EventArgs e)
+        {
+            // Popup 1: Guard against no selected customer row
+            if (dgvCustomers.SelectedRows.Count == 0 || dgvCustomers.CurrentRow == null || dgvCustomers.CurrentRow.IsNewRow)
+            {
+                MessageBox.Show("Please select a customer from the list first.",
+                    "No Customer Selected", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            var rowView = dgvCustomers.CurrentRow.DataBoundItem as DataRowView;
+            if (rowView == null || rowView["CustomerID"] == DBNull.Value)
+            {
+                MessageBox.Show("Please select a valid customer from the list first.",
+                    "No Customer Selected", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            int selectedCustomerId = Convert.ToInt32(rowView["CustomerID"]);
+
+            using (var historyForm = new frmBillingHistory(selectedCustomerId))
+            {
+                historyForm.ShowDialog(this);
+            }
+        }
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            dgvCustomers.ClearSelection();
+            dgvCustomers.CurrentCell = null;
         }
     }
 }
