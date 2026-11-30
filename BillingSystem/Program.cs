@@ -1,17 +1,19 @@
+using System;
+using System.Windows.Forms;
+using PdfSharp;
+
 namespace BillingSystem
 {
     internal static class Program
     {
-        /// <summary>
-        ///  The main entry point for the application.
-        /// </summary>
         [STAThread]
         static void Main()
         {
-            // To customize application configuration such as set high DPI settings or default font,
-            // see https://aka.ms/applicationconfiguration.
+            // Register the free AGPL license for PDFsharp v6.5+
+            PdfSharpLicense.SetAgplLicense();
+
             ApplicationConfiguration.Initialize();
-            Application.Run(new LoginForm());
+            Application.Run(new SplashScreen());
         }
     }
 }

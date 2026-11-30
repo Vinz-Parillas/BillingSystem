@@ -13,7 +13,7 @@ namespace BillingSystem.Database
         private const string SERVER = "localhost";
         private const string DATABASE = "billingdb";
         private const string UID = "root";
-        private const string PASSWORD = "Dikoalam1!"; // Add your MySQL password here
+        private const string PASSWORD = "Macky123"; // Add your MySQL password here
 
         private static string ConnectionString =>
             $"server={SERVER};database={DATABASE};uid={UID};pwd={PASSWORD};";
