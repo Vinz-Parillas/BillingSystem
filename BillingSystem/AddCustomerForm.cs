@@ -258,5 +258,19 @@ namespace BillingSystem
                     MessageBoxIcon.Error);
             }
         }
+    private void txtAddress_TextChanged(object sender, EventArgs e)
+        {
+
+        }
+
+        private void txtEmail_TextChanged(object sender, EventArgs e)
+        {
+
+        }
+
+        private void txtBalance_TextChanged(object sender, EventArgs e)
+        {
+
+        }
+        }
     }
-}
