@@ -1,0 +1,5 @@
+{
+  "appHost": {
+    "path": "BillingSystemAPI.AppHost/BillingSystemAPI.AppHost.csproj"
+  }
+}
